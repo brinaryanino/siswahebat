@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { RotateCcw, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { Radio, RotateCcw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { DashboardLayout } from "@/components/layouts/dashboard-layout";
 import { PageHeader } from "@/components/shared/page-header";
@@ -80,16 +81,24 @@ export default function AdminSettingsPage() {
               di browser. Gunakan tombol di bawah ini untuk mengembalikan data ke
               kondisi awal.
             </p>
-            <Button
-              variant="outline"
-              onClick={() => {
-                resetDemoData();
-                toast.success("Data simulasi dikembalikan ke kondisi awal.");
-              }}
-            >
-              <RotateCcw className="h-4 w-4" />
-              Reset ke Mock Data Awal
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  resetDemoData();
+                  toast.success("Data simulasi dikembalikan ke kondisi awal.");
+                }}
+              >
+                <RotateCcw className="h-4 w-4" />
+                Reset ke Mock Data Awal
+              </Button>
+              <Button asChild>
+                <Link href="/admin/settings/rfid-test">
+                  <Radio className="h-4 w-4" />
+                  Uji Hardware USB RFID
+                </Link>
+              </Button>
+            </div>
           </CardContent>
         </Card>
       </div>

@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { FilterDropdown } from "@/components/shared/filter-dropdown";
 import { HeartIndicator } from "@/components/shared/heart-indicator";
 import { PageHeader } from "@/components/shared/page-header";
+import { RfidInputListener } from "@/components/shared/rfid-input-listener";
 import { SearchInput } from "@/components/shared/search-input";
 import { DisciplineStatusBadge } from "@/components/shared/status-badge";
 import { StudentAvatar } from "@/components/shared/student-avatar";
@@ -70,6 +71,9 @@ export default function AdminStudentsPage() {
   const [detailStudent, setDetailStudent] = useState<Student | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Student | null>(null);
   const [selectedClass, setSelectedClass] = useState<SchoolClass | null>(null);
+  const [rfidModalStudent, setRfidModalStudent] = useState<Student | null>(null);
+  const [rfidInputUid, setRfidInputUid] = useState("");
+  const [rfidError, setRfidError] = useState<string | null>(null);
 
   const filteredStudents = useMemo(
     () => filterStudents(students, search, classFilter),
@@ -503,6 +507,20 @@ export default function AdminStudentsPage() {
                     {detailStudent.address}
                   </div>
                 </div>
+
+                <div className="flex justify-end pt-2">
+                  <Button
+                    onClick={() => {
+                      setRfidModalStudent(detailStudent);
+                      setRfidInputUid(detailStudent.rfidUid);
+                      setRfidError(null);
+                      setDetailStudent(null);
+                    }}
+                  >
+                    <CreditCard className="h-4 w-4" />
+                    Daftarkan Kartu RFID
+                  </Button>
+                </div>
               </div>
             </>
           )}
@@ -546,6 +564,127 @@ export default function AdminStudentsPage() {
                       <HeartIndicator hearts={member.hearts} size="sm" />
                     </div>
                   ))}
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* RFID Card Registration Modal */}
+      <Dialog
+        open={Boolean(rfidModalStudent)}
+        onOpenChange={(open) => !open && setRfidModalStudent(null)}
+      >
+        <DialogContent>
+          {rfidModalStudent && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Daftarkan Kartu RFID</DialogTitle>
+                <DialogDescription>
+                  Tempelkan kartu RFID baru pada USB Reader untuk{" "}
+                  <strong>{rfidModalStudent.name}</strong> ({rfidModalStudent.className}),
+                  atau ketik 10 digit UID secara manual.
+                </DialogDescription>
+              </DialogHeader>
+
+              <RfidInputListener
+                enabled={Boolean(rfidModalStudent)}
+                expectedLength={10}
+                onScan={(uid) => {
+                  setRfidInputUid(uid);
+                  setRfidError(null);
+                  toast.info(`Kartu terdeteksi: ${uid}`);
+                }}
+                onInvalidScan={(_raw, meta) => {
+                  setRfidError(meta.error ?? "UID harus 10 digit angka.");
+                }}
+              />
+
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#1E293B]">
+                    UID Kartu RFID (10 Digit Angka)
+                  </label>
+                  <Input
+                    value={rfidInputUid}
+                    onChange={(e) => {
+                      setRfidInputUid(e.target.value);
+                      setRfidError(null);
+                    }}
+                    placeholder="Contoh: 1234567890"
+                    maxLength={10}
+                    className="font-mono"
+                  />
+                  {rfidError && (
+                    <p className="text-xs text-[#F43F5E]">{rfidError}</p>
+                  )}
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setRfidModalStudent(null)}
+                  >
+                    Batal
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={async () => {
+                      const cleanUid = rfidInputUid.trim();
+                      if (!/^\d{10}$/.test(cleanUid)) {
+                        setRfidError("UID wajib 10 digit angka (0-9).");
+                        return;
+                      }
+                      const duplicateOwner = students.find(
+                        (s) =>
+                          s.id !== rfidModalStudent.id &&
+                          s.rfidUid === cleanUid
+                      );
+                      if (duplicateOwner) {
+                        setRfidError(
+                          `Kartu sudah terdaftar atas nama ${duplicateOwner.name} (${duplicateOwner.className}).`
+                        );
+                        return;
+                      }
+
+                      const res = await fetch("/api/rfid/cards", {
+                        method: "POST",
+                        headers: {
+                          "Content-Type": "application/json",
+                          "x-admin-role": "admin",
+                        },
+                        body: JSON.stringify({
+                          student_id: rfidModalStudent.id,
+                          card_uid: cleanUid,
+                        }),
+                      });
+
+                      if (!res.ok) {
+                        const err = (await res.json()) as { message?: string };
+                        setRfidError(err.message ?? "Gagal menyimpan kartu.");
+                        return;
+                      }
+
+                      updateStudent(rfidModalStudent.id, {
+                        nis: rfidModalStudent.nis,
+                        name: rfidModalStudent.name,
+                        classId: rfidModalStudent.classId,
+                        className: rfidModalStudent.className,
+                        gender: rfidModalStudent.gender,
+                        rfidUid: cleanUid,
+                        parentPhone: rfidModalStudent.parentPhone,
+                        address: rfidModalStudent.address,
+                      });
+                      toast.success(
+                        `Kartu ${cleanUid} berhasil didaftarkan untuk ${rfidModalStudent.name}.`
+                      );
+                      setRfidModalStudent(null);
+                    }}
+                  >
+                    Simpan Kartu RFID
+                  </Button>
+                </div>
               </div>
             </>
           )}
